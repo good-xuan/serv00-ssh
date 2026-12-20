@@ -5,39 +5,74 @@ on:
     - cron: '0 20 * * *'
   workflow_dispatch:
 
-jobs:
+permissions:
+  contents: write
 
+jobs:
   ssh-login:
     name: ssh-login
     runs-on: ubuntu-latest
     steps:
-    - name: user1
-      uses: appleboy/ssh-action@v1.2.0
-      with:
-        host: ${{ secrets.S12 }}
-        username: ${{ secrets.USER1 }}
-        key: ${{ secrets.SSH_PRIVATE_KEY }}
-        script: ls 
-    - name: user2
-      uses: appleboy/ssh-action@v1.2.0
-      with:
-        host: ${{ secrets.S13 }}
-        username: ${{ secrets.USER2 }}
-        key: ${{ secrets.SSH_PRIVATE_KEY }}
-        script: ls 
-    - name: user3
-      uses: appleboy/ssh-action@v1.2.0
-      with:
-        host: ${{ secrets.S13 }}
-        username: ${{ secrets.USER3 }}
-        key: ${{ secrets.SSH_PRIVATE_KEY }}
-        script: pwd 
-    - name: user4
-      uses: appleboy/ssh-action@v1.2.0
-      with:
-        host: ${{ secrets.S13 }}
-        username: ${{ secrets.USER4 }}
-        key: ${{ secrets.SSH_PRIVATE_KEY }}
-        script: pwd
+      - name: user1
+        continue-on-error: true
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.S12 }}
+          username: ${{ secrets.USER1 }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: ls
 
+      - name: user2
+        continue-on-error: true
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.S13 }}
+          username: ${{ secrets.USER2 }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: ls
 
+      - name: user3
+        continue-on-error: true
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.S13 }}
+          username: ${{ secrets.USER3 }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: pwd
+
+      - name: user4
+        continue-on-error: true
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.S13 }}
+          username: ${{ secrets.USER4 }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: pwd
+
+  keepalive:
+    name: keepalive
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    steps:
+      - name: Check day of month
+        id: check
+        run: |
+          if [ "$(date -u +%d)" = "01" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check.outputs.run == 'true'
+        uses: actions/checkout@v4
+
+      - name: Update .keepalive to prevent 60-day disable
+        if: steps.check.outputs.run == 'true'
+        run: |
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .keepalive
+          git diff --cached --quiet || git commit -m "chore: keep workflow active"
+          git push
