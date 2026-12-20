@@ -17,9 +17,9 @@ jobs:
         continue-on-error: true
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ secrets.S12 }}
+          host: ${{ secrets.S13 }}
           username: ${{ secrets.USER1 }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          password: ${{ secrets.PASS1 }}
           script: ls
 
       - name: user2
@@ -28,36 +28,18 @@ jobs:
         with:
           host: ${{ secrets.S13 }}
           username: ${{ secrets.USER2 }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          password: ${{ secrets.PASS2 }}
           script: ls
-
-      - name: user3
-        continue-on-error: true
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.S13 }}
-          username: ${{ secrets.USER3 }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: pwd
-
-      - name: user4
-        continue-on-error: true
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.S13 }}
-          username: ${{ secrets.USER4 }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: pwd
 
   keepalive:
     name: keepalive
     runs-on: ubuntu-latest
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     steps:
-      - name: Check day of month
+      - name: Check first week of month
         id: check
         run: |
-          if [ "$(date -u +%d)" = "01" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "$((10#$(date -u +%d)))" -le 7 ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
