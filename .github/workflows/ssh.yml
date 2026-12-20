@@ -65,7 +65,7 @@ jobs:
 
       - name: Checkout repository
         if: steps.check.outputs.run == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Update .keepalive to prevent 60-day disable
         if: steps.check.outputs.run == 'true'
