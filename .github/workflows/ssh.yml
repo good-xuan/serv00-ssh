@@ -13,39 +13,23 @@ jobs:
     name: ssh-login
     runs-on: ubuntu-latest
     steps:
-      - name: Setup SSH key
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_key
-          chmod 600 ~/.ssh/id_key
-
       - name: user1
         continue-on-error: true
-        env:
-          HOST: ${{ secrets.S13 }}
-          USER: ${{ secrets.USER1 }}
-        run: |
-          ssh -i ~/.ssh/id_key \
-            -o StrictHostKeyChecking=no \
-            -o UserKnownHostsFile=/dev/null \
-            -o BatchMode=yes \
-            -o ConnectTimeout=15 \
-            "$USER@$HOST" "ls"
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.S13 }}
+          username: ${{ secrets.USER1 }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: ls
 
       - name: user2
         continue-on-error: true
-        env:
-          HOST: ${{ secrets.S13 }}
-          USER: ${{ secrets.USER2 }}
-        run: |
-          ssh -i ~/.ssh/id_key \
-            -o StrictHostKeyChecking=no \
-            -o UserKnownHostsFile=/dev/null \
-            -o BatchMode=yes \
-            -o ConnectTimeout=15 \
-            "$USER@$HOST" "ls"
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.S13 }}
+          username: ${{ secrets.USER2 }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: ls
 
   keepalive:
     name: keepalive
