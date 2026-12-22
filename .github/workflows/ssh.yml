@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 5
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - label: user1
@@ -33,7 +34,7 @@ jobs:
           host: ${{ secrets.S13 }}
           username: ${{ secrets[matrix.user_secret] }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          timeout: 30s
+          timeout: 60s
           command_timeout: 1m
           script: ls
 
