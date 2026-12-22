@@ -2,44 +2,54 @@ name: SSH-CI
 
 on:
   schedule:
-    - cron: '0 20 * * 1'
+    # 每周一 UTC 20:00（北京时间周二 04:00）
+    - cron: "0 20 * * 1"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   ssh-login:
-    name: ssh-login
+    name: ssh-login (${{ matrix.label }})
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: user1
+            user_secret: USER1
+          - label: user2
+            user_secret: USER2
     steps:
-      - name: user1
-        continue-on-error: true
-        uses: appleboy/ssh-action@v1.2.0
+      - name: SSH 登录保活 (${{ matrix.label }})
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.S13 }}
-          username: ${{ secrets.USER1 }}
+          username: ${{ secrets[matrix.user_secret] }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: ls
-
-      - name: user2
-        continue-on-error: true
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.S13 }}
-          username: ${{ secrets.USER2 }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          timeout: 30s
+          command_timeout: 1m
           script: ls
 
   keepalive:
     name: keepalive
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
-      - name: Check first week of month
+      - name: 判断是否执行（每月前 7 天或手动触发）
         id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ "$((10#$(date -u +%d)))" -le 7 ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "$((10#$(date -u +%d)))" -le 7 ] || [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -47,7 +57,7 @@ jobs:
 
       - name: Checkout repository
         if: steps.check.outputs.run == 'true'
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Update .keepalive to prevent 60-day disable
         if: steps.check.outputs.run == 'true'
