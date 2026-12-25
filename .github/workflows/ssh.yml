@@ -14,39 +14,64 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  ssh-login:
-    name: ssh-login (${{ matrix.label }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include:
-          - label: user1
-            user_secret: USER1
-          - label: user2
-            user_secret: USER2
-    steps:
-      - name: SSH 登录保活 (${{ matrix.label }})
-        uses: appleboy/ssh-action@v1.2.5
-        with:
-          host: ${{ secrets.S13 }}
-          username: ${{ secrets[matrix.user_secret] }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          timeout: 60s
-          command_timeout: 1m
-          script: ls
-
-  keepalive:
-    name: keepalive
+  ssh-keepalive:
+    name: ssh-login & keepalive
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
-      - name: 判断是否执行（每月前 7 天或手动触发）
+      - name: SSH 登录保活 (user1 & user2)
+        env:
+          SSH_HOST: ${{ secrets.S13 }}
+          SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          USER1: ${{ secrets.USER1 }}
+          USER2: ${{ secrets.USER2 }}
+          MIN_WAIT: 15
+          MAX_WAIT: 90
+        run: |
+          set -u
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+
+          # 写入私钥并确保末尾有换行符
+          printf '%s\n' "$SSH_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
+          ACCOUNTS=("user1:$USER1" "user2:$USER2")
+          TOTAL="${#ACCOUNTS[@]}"
+          FAILED=0
+
+          for i in "${!ACCOUNTS[@]}"; do
+            ENTRY="${ACCOUNTS[$i]}"
+            LABEL="${ENTRY%%:*}"
+            USER_NAME="${ENTRY#*:}"
+            echo ">>> 正在登录 ${LABEL}..."
+            if ssh -i "$KEY_FILE" \
+              -o StrictHostKeyChecking=no \
+              -o UserKnownHostsFile=/dev/null \
+              -o BatchMode=yes \
+              -o ConnectTimeout=60 \
+              "${USER_NAME}@${SSH_HOST}" "ls"; then
+              echo "<<< ${LABEL} 登录成功"
+            else
+              echo "<<< ${LABEL} 登录失败" >&2
+              FAILED=1
+            fi
+
+            # 仅在还有下一个账号时随机等待
+            if (( i + 1 < TOTAL )); then
+              WAIT_SEC=$(( MIN_WAIT + RANDOM % (MAX_WAIT - MIN_WAIT + 1) ))
+              echo "--- 等待 ${WAIT_SEC} 秒后登录下一个账号..."
+              sleep "$WAIT_SEC"
+            fi
+          done
+
+          exit "$FAILED"
+
+      - name: 判断是否执行 keepalive（每月前 7 天或手动触发）
         id: check
+        if: always()
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
@@ -57,11 +82,11 @@ jobs:
           fi
 
       - name: Checkout repository
-        if: steps.check.outputs.run == 'true'
+        if: always() && steps.check.outputs.run == 'true'
         uses: actions/checkout@v7
 
       - name: Update .keepalive to prevent 60-day disable
-        if: steps.check.outputs.run == 'true'
+        if: always() && steps.check.outputs.run == 'true'
         run: |
           date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive
           git config user.name "github-actions[bot]"
